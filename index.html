@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Monster 2027</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a1222">
+<link rel="manifest" href="manifest.webmanifest">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a1222;--card:#121d33;--line:#26344f;--text:#edf0f6;--mute:#97a4bd;--gold:#d4af5a;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 Archivo,system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 16px 96px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:26px 0 8px}small,.mute{color:var(--mute)}
+input,select,textarea,button{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%}
+button{cursor:pointer;width:auto}.gold{background:var(--gold);color:var(--bg);border:0;font-weight:600}
+label{display:block;margin:10px 0;color:var(--mute);font-size:14px}
+.score{font-size:64px;font-weight:800;color:var(--gold);line-height:1.1}
+.bar{height:6px;background:var(--line)}.bar i{display:block;height:100%;background:var(--gold)}
+.row{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}.row>div{flex:1}
+.done b{color:var(--gold)}.row select{width:112px}
+.alert{border-left:3px solid var(--gold);padding:8px 12px;background:var(--card);margin:10px 0}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;border-radius:0;padding:16px 4px}nav .on{color:var(--gold);font-weight:800}
+</style></head><body><main id="app">Loading…</main><nav id="nav" hidden></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const day=(d=new Date())=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+const shift=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return day(d)};
+const DEF={START_DATE:'2027-01-01',WAKE_TIME:'05:00',TARGET_BEDTIME:'21:00',SLEEP_TARGET:8,DAILY_AVAILABLE_TIME:10,CURRENT_EQUIPMENT:'Smartphone only',DAILY_SALES_BLOCK:'08:00-10:00',SKILL_DEVELOPMENT_BLOCK:'10:30-12:30',READING_TARGET:2,WORKOUT_TARGET:4,GAMING_LIMIT:45,SOCIAL_MEDIA_CUTOFF:'20:30',WEEKLY_REVIEW:'Sunday',MONTHLY_REVIEW:'Last day'};
+const W={high:3,medium:2,low:1},DAYS=['Su','Mo','Tu','We','Th','Fr','Sa'];
+let db,S,view='today',edit=null;
+
+async function q(p){const{data,error}=await p;if(error)throw error;return data}
+async function all(t){let out=[],r;do{r=await q(db.from(t).select('*').order('id').range(out.length,out.length+999));out=out.concat(r)}while(r.length===1000);return out}
+function fail(e){alert('Not saved or loaded: '+(e.message||e)+'. Check your connection and try again.')}
+
+function connect(){app.innerHTML=`<h1>Monster 2027</h1><p class="mute">Connect your database once on this phone.</p><form id="f"><label>Supabase project URL<input name="u" type="url" required></label><label>Publishable (anon) key<input name="k" required></label><button class="gold">Connect</button></form>`;
+$('#f').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);if(f.get('k').startsWith('sb_secret'))return alert('That is the secret key. Use the publishable key.');localStorage.setItem('m27',JSON.stringify([f.get('u').trim(),f.get('k').trim()]));location.reload()}}
+function login(){app.innerHTML=`<h1>Monster 2027</h1><p class="mute">Discipline. Wealth. Mastery. Excellence.</p><form id="f"><label>Email<input name="e" type="email" required></label><label>Password<input name="p" type="password" required></label><button class="gold">Sign in</button></form><p><button id="re">Change database</button></p>`;
+$('#f').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);const{error}=await db.auth.signInWithPassword({email:f.get('e'),password:f.get('p')});error?alert(error.message):start()};
+$('#re').onclick=()=>{localStorage.removeItem('m27');location.reload()}}
+
+async function saveSettings(){await q(db.from('settings').upsert({data:S},{onConflict:'user_id'}))}
+async function seed(){
+ const [a,b]=S.DAILY_SALES_BLOCK.split('-'),[c,d]=S.SKILL_DEVELOPMENT_BLOCK.split('-');
+ const list=[[S.WAKE_TIME,'Wake, water, oral hygiene','high'],['05:30','Workout','high','1,2,4,6'],['06:30','Shower, grooming, plan the day','medium'],[a,`Sales block, until ${b}`,'high'],[c,`Skill development, until ${d}`,'high'],['13:30','Follow-ups, client work, projects','medium'],['17:00','Reading','medium'],['19:00',`Gaming, ${S.GAMING_LIMIT} minutes at most`,'low'],['20:00','Daily review','high'],[S.SOCIAL_MEDIA_CUTOFF,'Social media off','high'],['20:45','In bed','high']];
+ await q(db.from('activities').insert(list.map(([time,title,priority,days])=>({time,title,priority,days:days||'0,1,2,3,4,5,6'}))))}
+const make=(a,date)=>({activity_id:a.id,date,time:a.time,title:a.title,priority:a.priority});
+async function generate(){
+ const t=day(),acts=(await all('activities')).filter(a=>a.active),rows=[];
+ let d=S.generated_to?shift(S.generated_to,1):t;
+ if(d<S.START_DATE&&t>=S.START_DATE)d=S.START_DATE;
+ if(d>t)d=t;
+ for(;d<=t;d=shift(d,1))acts.filter(a=>a.days.split(',').includes(String(new Date(d+'T12:00').getDay()))).forEach(a=>rows.push(make(a,d)));
+ if(rows.length)await q(db.from('tasks').upsert(rows,{onConflict:'user_id,activity_id,date',ignoreDuplicates:true}));
+ S.generated_to=t;await saveSettings()}
+async function start(){try{
+ const{data:{session}}=await db.auth.getSession();if(!session)return login();
+ const r=await q(db.from('settings').select('data'));
+ S={...DEF,...r[0]?.data};
+ if(!r.length){await saveSettings();await seed()}
+ await generate();$('#nav').hidden=false;render()
+}catch(e){fail(e);app.innerHTML='<button class="gold" onclick="location.reload()">Try again</button>'}}
+
+function rate(ts,weighted){const a=ts.filter(t=>t.status!=='skipped'),v=t=>weighted?W[t.priority]:1,sum=x=>x.reduce((n,t)=>n+v(t),0);return a.length?Math.round(sum(a.filter(t=>t.status==='done'))/sum(a)*100):null}
+const pct=n=>n===null?'Insufficient data':n+'%';
+const bar=n=>`<div class="bar"><i style="width:${n||0}%"></i></div>`;
+const sleepPlan=()=>{const m=s=>+s.slice(0,2)*60+ +s.slice(3);return((m(S.WAKE_TIME)-m(S.TARGET_BEDTIME)+1440)%1440)/60};
+
+async function today(){
+ const t=day(),ts=await q(db.from('tasks').select('*').eq('date',t).order('time'));
+ const note=(await q(db.from('daily_notes').select('*').eq('date',t)))[0]||{};
+ const week=await q(db.from('daily_notes').select('sleep').gte('date',shift(t,-6)));
+ const score=rate(ts,true),short=week.filter(n=>n.sleep!==null&&n.sleep<7).length;
+ const late=ts.filter(x=>x.status==='pending'&&x.time<new Date().toTimeString().slice(0,5));
+ app.innerHTML=`<small>${new Date().toDateString()}</small><div class="score">${score===null?'—':score+'%'}</div>${bar(score)}<p class="mute">Daily score, weighted by priority. Completion: ${pct(rate(ts))}</p>
+ ${late.length?`<div class="alert">${late.length} task(s) past their time and not marked.</div>`:''}${sleepPlan()<7?'<div class="alert">Your schedule allows under 7 hours of sleep. Change it in Settings.</div>':''}${short>=3?`<div class="alert">Under 7 hours of sleep on ${short} of the last 7 days.</div>`:''}
+ ${ts.map(x=>`<div class="row ${x.status}"><div><b>${esc(x.title)}</b><br><small>${esc(x.time)}, ${x.priority}${x.reason?', '+esc(x.reason):''}</small></div><select data-id="${x.id}" aria-label="Status">${['pending','done','missed','skipped'].map(s=>`<option ${s===x.status?'selected':''}>${s}</option>`).join('')}</select></div>`).join('')||'<p>No tasks today. Add one below.</p>'}
+ <h2>One-off task</h2><form id="one"><label>Task<input name="title" required></label><label>Time<input name="time" type="time" required></label><label>Priority<select name="priority"><option>high<option selected>medium<option>low</select></label><button>Add task</button></form>
+ <h2>Daily review</h2><form id="note"><label>What did you learn?<textarea name="learned">${esc(note.learned)}</textarea></label><label>What needs attention tomorrow?<textarea name="tomorrow">${esc(note.tomorrow)}</textarea></label><label>Hours slept last night<input name="sleep" type="number" step="0.25" min="0" max="24" value="${note.sleep??''}"></label><button class="gold">Save review</button></form>`;
+ app.querySelectorAll('select[data-id]').forEach(s=>s.onchange=()=>run(async()=>{const reason=s.value==='skipped'?(prompt('Why is it not applicable today?')||'').trim():'';if(s.value==='skipped'&&!reason)return;await q(db.from('tasks').update({status:s.value,reason}).eq('id',s.dataset.id))}));
+ form('#one',v=>q(db.from('tasks').insert({...v,date:t})));
+ form('#note',async v=>{await q(db.from('daily_notes').upsert({...v,sleep:v.sleep===''?null:+v.sleep,date:t},{onConflict:'user_id,date'}));alert('Review saved')})}
+
+async function schedule(){
+ const acts=(await all('activities')).filter(a=>a.active).sort((a,b)=>a.time.localeCompare(b.time)),a=acts.find(x=>x.id===edit)||{priority:'medium',days:'0,1,2,3,4,5,6'};
+ app.innerHTML=`<h1>Timetable</h1>${acts.map(x=>`<div class="row"><div><b>${esc(x.title)}</b><br><small>${esc(x.time)}, ${x.priority}, ${x.days.split(',').map(i=>DAYS[i]).join(' ')}</small></div><button data-e="${x.id}">Edit</button></div>`).join('')}
+ <h2>${a.id?'Edit activity':'New activity'}</h2><form id="act"><label>Activity<input name="title" required value="${esc(a.title)}"></label><label>Time<input name="time" type="time" required value="${esc(a.time)}"></label><label>Priority<select name="priority">${Object.keys(W).map(p=>`<option ${p===a.priority?'selected':''}>${p}</option>`).join('')}</select></label><p>${DAYS.map((d,i)=>`<label style="display:inline-block;margin-right:10px"><input type="checkbox" style="width:auto" name="d" value="${i}" ${a.days.includes(i)?'checked':''}> ${d}</label>`).join('')}</p><button class="gold">Save activity</button> ${a.id?'<button type="button" id="del">Remove</button>':''}</form>`;
+ app.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{edit=+b.dataset.e;run(async()=>{});setTimeout(()=>$('#act')?.scrollIntoView(),500)});
+ const clear=id=>q(db.from('tasks').delete().eq('activity_id',id).eq('date',day()).eq('status','pending'));
+ form('#act',async(v,fd)=>{const days=fd.getAll('d').join(',');if(!days)throw Error('Pick at least one day');const row={title:v.title,time:v.time,priority:v.priority,days};
+  const [saved]=await q(a.id?db.from('activities').update(row).eq('id',a.id).select():db.from('activities').insert(row).select());
+  await clear(saved.id);if(days.split(',').includes(String(new Date().getDay())))await q(db.from('tasks').upsert(make(saved,day()),{onConflict:'user_id,activity_id,date',ignoreDuplicates:true}));edit=null});
+ if(a.id)$('#del').onclick=()=>confirm('Remove from the timetable? History is kept.')&&run(async()=>{await q(db.from('activities').update({active:false}).eq('id',a.id));await clear(a.id);edit=null})}
+
+async function progress(){
+ const t=day(),from=t<S.START_DATE?'2000-01-01':S.START_DATE,month=t.slice(0,8)+'01',week=shift(t,-6);
+ const min=[month,week].sort()[0];
+ const ts=await q(db.from('tasks').select('*').gte('date',min>from?min:from).lte('date',t).order('date',{ascending:false}));
+ const block=(name,x)=>`<h2>${name}</h2><p>Completion: <b>${pct(rate(x))}</b>. Weighted score: <b>${pct(rate(x,true))}</b></p>${bar(rate(x,true))}`;
+ const missed=ts.filter(x=>x.date>=week&&(x.status==='missed'||x.status==='pending'&&x.date<t));
+ app.innerHTML=`<h1>Progress</h1>${block('Last 7 days',ts.filter(x=>x.date>=week))}${block('This month',ts.filter(x=>x.date>=month))}<h2>Missed in the last 7 days</h2>${missed.map(x=>`<div class="row"><div>${esc(x.title)}<br><small>${x.date}</small></div></div>`).join('')||'<p class="mute">Nothing recorded as missed.</p>'}`}
+
+async function settings(){
+ app.innerHTML=`<h1>Settings</h1><p class="mute">Changing times here does not move timetable activities. Edit those under Timetable.</p><form id="set">${Object.keys(DEF).map(k=>`<label>${k.replaceAll('_',' ').toLowerCase()}<input name="${k}" required value="${esc(S[k])}" type="${typeof DEF[k]==='number'?'number':k==='START_DATE'?'date':/TIME$|BEDTIME|CUTOFF/.test(k)&&k!=='DAILY_AVAILABLE_TIME'?'time':'text'}"></label>`).join('')}<button class="gold">Save settings</button></form><h2>Your data</h2><button id="ex">Export backup</button> <button id="out">Sign out</button>`;
+ form('#set',async v=>{for(const k in v)S[k]=typeof DEF[k]==='number'?+v[k]:v[k];await saveSettings();alert('Settings saved')});
+ $('#ex').onclick=async()=>{try{const o={exported:new Date().toISOString()};for(const n of['settings','activities','tasks','daily_notes'])o[n]=n==='settings'?S:await all(n);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,1)],{type:'application/json'}));a.download=`monster2027-${day()}.json`;a.click()}catch(e){fail(e)}};
+ $('#out').onclick=async()=>{await db.auth.signOut();location.reload()}}
+
+const VIEWS={today,schedule,progress,settings},NAMES={today:'Today',schedule:'Timetable',progress:'Progress',settings:'Settings'};
+async function render(){$('#nav').innerHTML=Object.keys(VIEWS).map(k=>`<button class="${k===view?'on':''}" data-v="${k}">${NAMES[k]}</button>`).join('');
+ $('#nav').querySelectorAll('button').forEach(b=>b.onclick=()=>{view=b.dataset.v;edit=null;render();scrollTo(0,0)});
+ try{await VIEWS[view]()}catch(e){fail(e)}}
+async function run(fn){try{await fn()}catch(e){fail(e)}await render()}
+function form(sel,fn){$(sel).onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);run(()=>fn(Object.fromEntries(fd),fd))}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S&&S.generated_to!==day())start()});
+
+const cfg=JSON.parse(localStorage.getItem('m27')||'null');
+if(!window.supabase)app.textContent='Could not load. Check your connection and reload.';
+else if(cfg){db=supabase.createClient(...cfg);start()}else connect();
+</script></body></html>
