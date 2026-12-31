@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><title>Monster 2027</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a1222">
 <link rel="manifest" href="manifest.webmanifest">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0a1222;--card:#121d33;--line:#26344f;--text:#edf0f6;--mute:#97a4bd;--gold:#d4af5a;color-scheme:dark}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 Archivo,system-ui,sans-serif}
@@ -18,6 +18,20 @@ label{display:block;margin:10px 0;color:var(--mute);font-size:14px}
 .alert{border-left:3px solid var(--gold);padding:8px 12px;background:var(--card);margin:10px 0}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;border:0;border-radius:0;padding:16px 4px}nav .on{color:var(--gold);font-weight:800}
+body{background:radial-gradient(120% 50% at 50% 0,#17284a,var(--bg) 70%) fixed var(--bg)}
+h1{font-stretch:125%;font-weight:800;letter-spacing:-.02em}
+h2{font-stretch:115%;margin-top:32px}
+.hero{display:flex;gap:18px;align-items:center;margin:18px 0;padding:20px;border:1px solid #4a4230;border-radius:20px;background:linear-gradient(145deg,#1a2744,#0f1930)}
+.ring{width:112px;height:112px;flex:none;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--gold) calc(var(--p)*1%),var(--line) 0)}
+.ring b{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;background:#131f39;font-size:28px;font-stretch:125%;color:var(--gold)}
+.brand{color:var(--gold);font-weight:800;font-stretch:125%;font-size:20px}
+.row{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:8px 0}
+.row time{color:var(--gold);font-weight:600;font-variant-numeric:tabular-nums;width:46px}
+.row.done{border-color:#8a7438;background:#1c2338}
+input,select,textarea,button{border-radius:12px}.row select{background:var(--bg)}
+.gold{background:linear-gradient(135deg,#e8c872,#c29a3f)}
+.bar,.bar i{border-radius:6px}
+nav{background:#0d172cf2}nav .on{box-shadow:inset 0 3px var(--gold)}
 </style></head><body><main id="app">Loading…</main><nav id="nav" hidden></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -72,9 +86,9 @@ async function today(){
  const week=await q(db.from('daily_notes').select('sleep').gte('date',shift(t,-6)));
  const score=rate(ts,true),short=week.filter(n=>n.sleep!==null&&n.sleep<7).length;
  const late=ts.filter(x=>x.status==='pending'&&x.time<new Date().toTimeString().slice(0,5));
- app.innerHTML=`<small>${new Date().toDateString()}</small><div class="score">${score===null?'—':score+'%'}</div>${bar(score)}<p class="mute">Daily score, weighted by priority. Completion: ${pct(rate(ts))}</p>
+ app.innerHTML=`<div class="brand">MONSTER 2027</div><small>${new Date().toDateString()}</small><div class="hero"><div class="ring" style="--p:${score||0}"><b>${score===null?'—':score+'%'}</b></div><div><b>Daily score</b><br><small>${ts.filter(x=>x.status==='done').length} of ${ts.filter(x=>x.status!=='skipped').length} tasks done</small></div></div>
  ${late.length?`<div class="alert">${late.length} task(s) past their time and not marked.</div>`:''}${sleepPlan()<7?'<div class="alert">Your schedule allows under 7 hours of sleep. Change it in Settings.</div>':''}${short>=3?`<div class="alert">Under 7 hours of sleep on ${short} of the last 7 days.</div>`:''}
- ${ts.map(x=>`<div class="row ${x.status}"><div><b>${esc(x.title)}</b><br><small>${esc(x.time)}, ${x.priority}${x.reason?', '+esc(x.reason):''}</small></div><select data-id="${x.id}" aria-label="Status">${['pending','done','missed','skipped'].map(s=>`<option ${s===x.status?'selected':''}>${s}</option>`).join('')}</select></div>`).join('')||'<p>No tasks today. Add one below.</p>'}
+ ${ts.map(x=>`<div class="row ${x.status}"><time>${esc(x.time)}</time><div><b>${esc(x.title)}</b><br><small>${x.priority}${x.reason?', '+esc(x.reason):''}</small></div><select data-id="${x.id}" aria-label="Status">${['pending','done','missed','skipped'].map(s=>`<option ${s===x.status?'selected':''}>${s}</option>`).join('')}</select></div>`).join('')||'<p>No tasks today. Add one below.</p>'}
  <h2>One-off task</h2><form id="one"><label>Task<input name="title" required></label><label>Time<input name="time" type="time" required></label><label>Priority<select name="priority"><option>high<option selected>medium<option>low</select></label><button>Add task</button></form>
  <h2>Daily review</h2><form id="note"><label>What did you learn?<textarea name="learned">${esc(note.learned)}</textarea></label><label>What needs attention tomorrow?<textarea name="tomorrow">${esc(note.tomorrow)}</textarea></label><label>Hours slept last night<input name="sleep" type="number" step="0.25" min="0" max="24" value="${note.sleep??''}"></label><button class="gold">Save review</button></form>`;
  app.querySelectorAll('select[data-id]').forEach(s=>s.onchange=()=>run(async()=>{const reason=s.value==='skipped'?(prompt('Why is it not applicable today?')||'').trim():'';if(s.value==='skipped'&&!reason)return;await q(db.from('tasks').update({status:s.value,reason}).eq('id',s.dataset.id))}));
